@@ -1,6 +1,12 @@
 :root{--pink:#ff4fb8;--teal:#2de2e6;--gold:#ffd23f;--sun:#ffb347;--ink:#12041f;--panel:#1d0a36;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--ink);color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+/* phone browsers (Instagram's in-app one included): the page itself never scrolls, bounces, zooms or shows the long-press callout; only the menus and sheets scroll */
+html,body{touch-action:manipulation;-webkit-touch-callout:none;-webkit-text-size-adjust:100%;overscroll-behavior:none}
+body{position:fixed;inset:0;width:100%}
+input,textarea{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
+img,canvas{-webkit-touch-callout:none;-webkit-user-drag:none}
+.screen,.sheet,.lf-scroll,.obox,.wdgrid{touch-action:pan-y;overscroll-behavior:contain}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #hud{z-index:2}
 #ui{position:fixed;inset:0;z-index:5;pointer-events:none}

@@ -16,10 +16,10 @@ const free = G => !!(G && G.life && G.life.free && !G.over);
 const topLimit = () => H.top + (H.w > 700 ? 70 : 178) * H.k;
 
 // ---------- layout / hit ----------
-function layout() { const k = H.k, by = H.h - H.bot; LH.btn = I.touch ? { x: H.w - 30 * k, y: H.top + 236 * k, r: 21 * k } : { x: H.w - 40 * k, y: H.top + 150 * k, r: 20 * k }; LH.touch = I.touch; }
+function layout() { const k = H.k; if (I.touch) { if (!H.side || !H.side.phone) H.layoutSide(); LH.btn = H.side.phone; } else LH.btn = { x: H.w - 40 * k, y: H.top + 150 * k, r: 20 * k }; LH.touch = I.touch; }
 LH.hit = function (x, y, G, hud) {
-  H = hud; if (!free(G)) return null; if (!LH.btn || LH.touch !== I.touch) layout();
-  const b = LH.btn; if (U.d2(x, y, b.x, b.y) < (b.r + 8) * (b.r + 8)) return 'life_menu';
+  H = hud; if (!free(G)) return null; layout();
+  const b = LH.btn; if (H.sideOn() && U.d2(x, y, b.x, b.y) < (b.r + 8) * (b.r + 8)) return 'life_menu';
   if (U.d2(x, y, H.map.x, H.map.y) < H.map.r * H.map.r) return 'life_map';
   return null;
 };
@@ -81,8 +81,8 @@ function radar(L, G, a, k, t) {
 
 // ---------- buffs, favor tracker, phone button ----------
 function buffs(L, k, t) {
-  const D = Life.D.stalls.buffs, x = 26 * k, y0 = H.h - H.bot - (I.touch ? 372 : 108) * k; let i = 0;
-  const one = (icon, f, label) => { const y = y0 - i * 46 * k; i++; c.beginPath(); c.arc(x, y, 18 * k, 0, 6.283); c.fillStyle = 'rgba(18,4,31,.72)'; c.fill(); c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,.35)'; c.stroke(); if (f !== null) { c.beginPath(); c.arc(x, y, 18 * k, -Math.PI / 2, -Math.PI / 2 + f * 6.283); c.strokeStyle = GOLD; c.lineWidth = 3.5; c.stroke(); } emoji(icon, x, y + 1, 17 * k); if (label) txt(label, x + 24 * k, y, 10.5 * k, '#fff', 'left', '800'); };
+  const D = Life.D.stalls.buffs, port = H.h > H.w, ph = I.touch; let x = 26 * k, y0 = H.h - H.bot - (ph ? (port ? 200 : 26) : 108) * k, i = 0; // phones: a column above the stick in portrait, a row along the bottom in landscape
+  const one = (icon, f, label) => { const px = ph && !port ? x + i * 84 * k : x, y = ph && !port ? y0 : y0 - i * 46 * k; i++; c.beginPath(); c.arc(px, y, 18 * k, 0, 6.283); c.fillStyle = 'rgba(18,4,31,.72)'; c.fill(); c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,.35)'; c.stroke(); if (f !== null) { c.beginPath(); c.arc(px, y, 18 * k, -Math.PI / 2, -Math.PI / 2 + f * 6.283); c.strokeStyle = GOLD; c.lineWidth = 3.5; c.stroke(); } emoji(icon, px, y + 1, 17 * k); if (label) txt(label, px + 24 * k, y, 10.5 * k, '#fff', 'left', '800'); };
   for (const key in L.buffs) { const b = L.buffs[key]; one(b.icon || D[key].icon, b.t / b.dur, Math.ceil(b.t) + 's'); }
   for (const o of L.toast) { c.globalAlpha = Math.min(1, o.t * 2); one(o.icon, null, D[o.kind] ? D[o.kind].name[VP.lang() === 'pt' ? 'pt' : 'en'] : ''); c.globalAlpha = 1; }
 }
@@ -94,7 +94,7 @@ function favor(L, k) {
   rr(x + 12 * k, y + 28 * k, w - 24 * k, 5 * k, 2.5 * k); c.fillStyle = 'rgba(255,255,255,.18)'; c.fill(); rr(x + 12 * k, y + 28 * k, Math.max(5 * k, (w - 24 * k) * left / F.limit), 5 * k, 2.5 * k); c.fillStyle = GOLD; c.fill();
 }
 function phone(L, k, t) {
-  if (!LH.btn || LH.touch !== I.touch) layout(); const b = LH.btn;
+  layout(); const b = LH.btn; if (!H.sideOn()) return;
   c.beginPath(); c.arc(b.x, b.y, b.r, 0, 6.283); c.fillStyle = 'rgba(18,4,31,.66)'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = Life.S().radio >= 0 ? GOLD : 'rgba(255,255,255,.75)'; c.stroke();
   emoji('📱', b.x, b.y + 1, 19 * k); if (!I.touch) txt('T', b.x - b.r, b.y - b.r + 2, 11 * k, GOLD);
   void t;

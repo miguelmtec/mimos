@@ -95,7 +95,7 @@ const boot = async (mobile, opts) => { const r = await L.open(mobile, opts); awa
       P.give('leite', 1); G.cats[2].root = 2; P.use('leite', G); o.milk = G.cats[2].root === 0;
       o.noneLeft = P.use('omega', G);
       // quick slots on the HUD are touch targets
-      const b = P.hudLayout(G); o.slot = b.q0.r * 2; o.hit = P.hudHit(G, b.q1.x, b.q1.y); o.hitInv = P.hudHit(G, b.inv.x, b.inv.y);
+      const c0 = Object.keys(P.hudLayout(G)).join(); VP.HUD.setPop('inv'); const b = P.hudLayout(G); o.collapsed = c0; o.slot = b.q0.r * 2; o.hit = P.hudHit(G, b.q1.x, b.q1.y); o.hitInv = P.hudHit(G, b.inv.x, b.inv.y); o.hitOpen = P.hudHit(G, b.invopen.x, b.invopen.y); VP.HUD.pop = null;
       // upgrades: bought with coins, gated by level and order
       VP.S.cash = 0; o.poor = P.canBuy('m_a1'); VP.S.cash = 5000; o.prev = P.canBuy('m_a2'); o.buy = P.buy('m_a1'); o.bolts = P.v('bolts'); o.cashLeft = VP.S.cash;
       P.buy('m_a2'); P.buy('s_a1'); P.buy('s_a2'); P.buy('c_a1'); P.buy('c_a2'); o.tri = P.v('bolts'); o.spin = P.v('spin'); o.pocket = P.cap();
@@ -112,7 +112,7 @@ const boot = async (mobile, opts) => { const r = await L.open(mobile, opts); awa
     ok('ração restores energy and is consumed', r.useRacao && r.energy === 100 && r.left === 2, r);
     ok('sachê heals, ômega 3 shields, catnip speeds, leite frees', r.healed && r.omega && r.catnip && r.milk, r);
     ok('an empty slot does nothing', r.noneLeft === false);
-    ok('quick slots are touch friendly and hit-testable', r.slot >= 42 && r.hit === 'q1' && r.hitInv === 'inv', r);
+    ok('phone: items collapsed into the backpack button; the opened quick slots are touch friendly and hit-testable', r.collapsed === 'inv' && r.slot >= 48 && r.hit === 'q1' && r.hitInv === 'invx' && r.hitOpen === 'invopen', r);
     ok('upgrades cost coins, need the previous tier', r.poor === 'cash' && r.prev === 'prev' && r.buy === true && r.bolts === 2 && r.cashLeft === 4700, r);
     ok('Bolhas Triplas, Mordida Giratória, Bolso Sem Fundo take effect', r.tri === 3 && r.spin === 1 && r.pocket === 12 && r.bullets === 3, r);
     ok('progression is part of the normal save', r.stored === 1 && r.save < 2000, r);

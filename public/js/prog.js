@@ -353,7 +353,7 @@ P.tick = function (G, dt) {
   if (dirty) { saveT += dt; if (saveT > 6) { saveT = 0; dirty = false; VP.persist(); } }
   if (P.usedT > 0) P.usedT -= dt; if (P.flashT > 0) P.flashT -= dt;
   for (let i = 0; i < 3; i++) if (I.take('q' + i)) P.use(P.S().quick[i], G);
-  if (I.take('inv')) { if (VP.UI.act.inv) VP.UI.act.inv(); }
+  if (I.take('inv') || I.take('invopen')) { if (VP.UI.act.inv) VP.UI.act.inv(); }
   if (I.take('acts')) { if (VP.UI.act.acts) VP.UI.act.acts(); }
   if (I.take('edge')) P.edgeAct(G);
   if (G.tutorial) return;

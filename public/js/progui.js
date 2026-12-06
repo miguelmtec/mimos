@@ -48,14 +48,18 @@ document.head.appendChild(css);
 // ---------- HUD ----------
 const QK = ['4', '5', '6'];
 function layout(G) {
-  const k = H.k, w = H.w, by = H.h - H.bot, touch = I.touch, b = {};
-  // the bottom row now belongs to the powers (keyboard) and to jump / run (phone, portrait): the items move beside the powers, or up on portrait phones
-  const r = 21 * k, gap = 49 * k, free = G.free && !G.trial;
-  const n = free ? 5 : 4, portrait = touch && H.h > H.w;
-  const y = portrait ? by - 262 * k : by - (touch ? 32 : 48) * k, x0 = !touch ? w / 2 + 205 * k : portrait ? w / 2 - 12 * k - (n - 1) * gap / 2 : w / 2 - (n - 1) * gap / 2;
-  b.inv = { x: x0, y, r: r * 0.92 };
-  for (let i = 0; i < 3; i++) b['q' + i] = { x: x0 + (i + 1) * gap, y, r };
-  if (free) b.acts = { x: x0 + 4 * gap, y, r: r * 0.92 };
+  const k = H.k, w = H.w, by = H.h - H.bot, touch = I.touch, b = {}, free = G.free && !G.trial;
+  if (touch) { // phones: just the backpack button (folds out the quick-use row), so the lower half stays clear for thumbs
+    H.layoutSide(); const sd = H.side.inv; if (!H.sideOn()) return b;
+    b.inv = sd;
+    if (H.pop === 'inv') { const r = 24 * k, gap = 54 * k, order = ['invopen', 'q0', 'q1', 'q2']; if (free) order.push('acts'); order.forEach((id, i) => { b[id] = { x: sd.x - (i + 1) * gap, y: sd.y, r }; }); }
+  } else {
+    // keyboard: the items sit beside the powers at the bottom
+    const r = 21 * k, gap = 49 * k, n = free ? 5 : 4, y = by - 48 * k, x0 = w / 2 + 205 * k;
+    b.inv = { x: x0, y, r: r * 0.92 };
+    for (let i = 0; i < 3; i++) b['q' + i] = { x: x0 + (i + 1) * gap, y, r };
+    if (free) b.acts = { x: x0 + 4 * gap, y, r: r * 0.92 }; void n;
+  }
   if (G.edge && free) { const pw = Math.min(w - 20 * k, 400 * k); b.edge = { x: w / 2 - pw / 2, y: H.h * 0.6, w: pw, h: 58 * k, rect: 1 }; }
   return b;
 }
@@ -63,7 +67,7 @@ const hudOn = G => !!G && !G.tutorial && !G.trial && !G.over && !G.online;
 P.hudHit = function (G, x, y) {
   if (!hudOn(G)) return null;
   const b = layout(G);
-  for (const id in b) { const q = b[id]; if (q.rect ? (x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h) : U.d2(x, y, q.x, q.y) < (q.r + 5) * (q.r + 5)) return id; }
+  for (const id in b) { const q = b[id]; if (q.rect ? (x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h) : U.d2(x, y, q.x, q.y) < (q.r + 5) * (q.r + 5)) return id === 'inv' && I.touch ? 'invx' : id; }
   return null;
 };
 P.hudLayout = layout;
@@ -89,10 +93,10 @@ P.hudDraw = function (ctx, G, dt, h) {
   if (VP.R3 && VP.R3.ok && !G.car) { const a = G.cats[G.active], lv = P.level(a.name).lv, tr = P.tier(lv), p = VP.R3.project(a.x, a.y, 2.75); if (p.on && !a.down) { const s2 = t('pg_lv') + ' ' + lv; c.font = '900 ' + 10.5 * k + 'px ' + FONT; const tw = c.measureText(s2).width + 14 * k; h.pill(p.x - tw / 2, p.y - 8 * k, tw, 16 * k, 'rgba(18,4,31,.8)', tr.col); txt(s2, p.x, p.y + 0.5, 10.5 * k, tr.col, 'center', false); } }
   // buffs running
   { const buffs = []; if (G.omega > 0) buffs.push(['🐟', G.omega, '#8ff3ff']); if (G.catnip > 0) buffs.push(['🌿', G.catnip, '#7CFF6B']); if (G.milkT > 0) buffs.push(['🥛', G.milkT, '#ffffff']);
-    buffs.forEach((bf, i) => { const x = H.w / 2 + (i - (buffs.length - 1) / 2) * 62 * k, y = touch ? b.q0.y - 40 * k : H.h - H.bot - 148 * k; h.pill(x - 27 * k, y - 11 * k, 54 * k, 22 * k, 'rgba(18,4,31,.75)', bf[2]); emoji(bf[0], x - 13 * k, y, 13 * k); txt(Math.ceil(bf[1]) + 's', x + 9 * k, y + 0.5, 11.5 * k, '#fff', 'center', false); }); }
+    buffs.forEach((bf, i) => { const x = H.w / 2 + (i - (buffs.length - 1) / 2) * 62 * k, y = touch ? H.top + (H.port ? 300 : 120) * k : H.h - H.bot - 148 * k; h.pill(x - 27 * k, y - 11 * k, 54 * k, 22 * k, 'rgba(18,4,31,.75)', bf[2]); emoji(bf[0], x - 13 * k, y, 13 * k); txt(Math.ceil(bf[1]) + 's', x + 9 * k, y + 0.5, 11.5 * k, '#fff', 'center', false); }); }
   // quick-use slots
   for (let i = 0; i < 3; i++) {
-    const q = b['q' + i], id = s.quick[i], it = P.ITEMS[id], n = id ? P.count(id) : 0, used = P.usedT > 0 && P.usedId === id;
+    const q = b['q' + i]; if (!q) continue; const id = s.quick[i], it = P.ITEMS[id], n = id ? P.count(id) : 0, used = P.usedT > 0 && P.usedId === id;
     c.save(); c.globalAlpha = n ? 0.95 : 0.5;
     c.beginPath(); c.arc(q.x, q.y, q.r * (used ? 1.12 : 1), 0, 6.283); c.fillStyle = 'rgba(18,4,31,.68)'; c.fill(); c.lineWidth = 2.6; c.strokeStyle = n && it ? it.col : 'rgba(255,255,255,.5)'; c.stroke();
     if (it) emoji(it.icon, q.x, q.y - 1 * k, 21 * k); else txt('+', q.x, q.y, 18 * k, 'rgba(255,255,255,.6)', 'center', false);
@@ -100,10 +104,10 @@ P.hudDraw = function (ctx, G, dt, h) {
     if (it) { c.beginPath(); c.arc(q.x + q.r * 0.72, q.y + q.r * 0.66, 8.5 * k, 0, 6.283); c.fillStyle = n ? GOLD : '#59536b'; c.fill(); txt('' + n, q.x + q.r * 0.72, q.y + q.r * 0.66 + 0.5, 10.5 * k, n ? INK : '#ddd', 'center', false); }
     if (!touch) txt(QK[i], q.x - q.r * 0.8, q.y - q.r * 0.8, 10.5 * k, GOLD);
   }
-  for (const [id, ic, key] of [['inv', '🎒', 'B'], ['acts', '📋', 'T']]) {
-    const q = b[id]; if (!q) continue;
-    c.beginPath(); c.arc(q.x, q.y, q.r, 0, 6.283); c.fillStyle = 'rgba(18,4,31,.68)'; c.fill(); c.lineWidth = 2.4; c.strokeStyle = id === 'acts' ? '#ff4fb8' : 'rgba(255,255,255,.75)'; c.stroke();
-    emoji(ic, q.x, q.y, 18 * k); if (!touch) txt(key, q.x - q.r * 0.8, q.y - q.r * 0.8, 10.5 * k, GOLD);
+  for (const [id, ic0, key] of [['inv', '🎒', 'B'], ['invopen', '🎒', ''], ['acts', '📋', 'T']]) {
+    const q = b[id]; if (!q) continue; const ic = id === 'inv' && touch && H.pop === 'inv' ? '✕' : ic0;
+    c.beginPath(); c.arc(q.x, q.y, q.r, 0, 6.283); c.fillStyle = 'rgba(18,4,31,.68)'; c.fill(); c.lineWidth = 2.4; c.strokeStyle = id === 'acts' ? '#ff4fb8' : id === 'inv' && H.pop === 'inv' ? GOLD : 'rgba(255,255,255,.75)'; c.stroke();
+    if (id === 'invopen') { emoji(ic, q.x, q.y - 4 * k, 17 * k); txt(t('pg_inv'), q.x, q.y + q.r * 0.62, 8 * k, '#fff', 'center', INK); } else emoji(ic, q.x, q.y, 18 * k); if (!touch && key) txt(key, q.x - q.r * 0.8, q.y - q.r * 0.8, 10.5 * k, GOLD);
     if (id === 'acts' && !s.seen.acts) { const f = (tt * 0.9) % 1; c.beginPath(); c.arc(q.x, q.y, q.r * (1 + f * 0.5), 0, 6.283); c.strokeStyle = 'rgba(255,210,63,' + (1 - f) + ')'; c.lineWidth = 3; c.stroke(); }
   }
   // fishing prompt

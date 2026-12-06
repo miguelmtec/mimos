@@ -72,6 +72,7 @@ const I = VP.I = {
   ctxHeld: false,
   mouse: { x: 0, y: 0, down: false },
   stick: { id: -1, ox: 0, oy: 0, x: 0, y: 0 },
+  lk: { id: -1, x: 0 }, lookT: -1e9, moved: false, // touch camera swipe (right side of the screen) · last manual look · has the player moved or looked yet (first-time hint)
   atk: { id: -1, ox: 0, oy: 0, x: 0, y: 0 },
   held: {}, // button id -> pointer id
   enabled: false,
@@ -99,6 +100,14 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { I.keys[keyName(e)] = false; });
 addEventListener('blur', () => { I.keys = {}; I.mouse.down = false; });
 
+// iOS WebViews ignore user-scalable=no and touch-action in places: stop pinch-zoom, rubber-banding and the long-press menu by hand (menus and text fields keep working)
+{
+  const keep = t => !!(t && t.closest && t.closest('.screen,.sheet,.lf-scroll,.obox,.wdgrid,input,textarea,select,[contenteditable]'));
+  for (const g of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(g, e => e.preventDefault(), { passive: false });
+  document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) e.preventDefault(); else if (!keep(e.target)) e.preventDefault(); }, { passive: false });
+  document.addEventListener('contextmenu', e => { if (!(e.target && e.target.closest && e.target.closest('input,textarea'))) e.preventDefault(); });
+}
+I.LOOK_SENS = 0.0075; // radians of camera yaw per pixel of swipe (about 0.43 degrees: a thumb swipe across half a phone turns ~80 degrees)
 I.bind = function (cv) {
   const pos = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -114,28 +123,33 @@ I.bind = function (cv) {
       if (hit === 'atk') { I.atk.id = e.pointerId; I.atk.t0 = performance.now(); I.atk.ox = I.atk.x = p.x; I.atk.oy = I.atk.y = p.y; }
       else if (hit === 'pause') I.pressed.pause = true;
       else if (hit === 'run') I.runT = !I.runT;
-      else if (hit === 'emo') { VP.HUD.emoOpen = VP.HUD.emoOpen > 0 ? 0 : 4.5; }
+      else if (hit === 'emo') { VP.HUD.pop = null; VP.HUD.emoOpen = VP.HUD.emoOpen > 0 ? 0 : 6; }
+      else if (hit === 'pw' || hit === 'invx') { const id = hit === 'pw' ? 'pw' : 'inv'; VP.HUD.emoOpen = 0; VP.HUD.setPop(VP.HUD.pop === id ? null : id); }
       else if (hit.slice(0, 3) === 'em_') { I.pressed.emote = hit.slice(3); VP.HUD.emoOpen = 0; }
       else if (hit.slice(0, 3) === 'on_') { if (VP.Online) VP.Online.hudTap(hit); }
       else if (hit.length === 2 && hit[0] === 'c') I.pressed.sw = +hit[1];
-      else { I.pressed[hit] = true; I.held[hit] = e.pointerId; }
+      else { I.pressed[hit] = true; I.held[hit] = e.pointerId; if (VP.HUD && VP.HUD.pop && /^(p[0-3]|q[0-2]|acts|invopen)$/.test(hit)) VP.HUD.pop = null; }
       return;
     }
+    if (VP.HUD && isTouch) { VP.HUD.pop = null; VP.HUD.emoOpen = 0; } // a tap on the empty scene folds the power / item / emote menus
     if (!isTouch) {
       if (e.button === 2) { I.rmb = true; I.lastX = p.x; I.rmbMoved = false; I.rmbX0 = p.x; } else I.mouse.down = true;
       I.mouse.x = p.x; I.mouse.y = p.y; return;
     }
+    // left side: floating move stick · anywhere else on the empty scene: swipe to look around. Attacking is only the ATACAR button, so a swipe never fires.
     if (p.x < cv.clientWidth * 0.55 && I.stick.id < 0) { I.stick.id = e.pointerId; I.stick.ox = I.stick.x = p.x; I.stick.oy = I.stick.y = p.y; }
-    else if (I.atk.id < 0) { I.atk.id = e.pointerId; I.atk.t0 = performance.now(); I.atk.ox = I.atk.x = p.x; I.atk.oy = I.atk.y = p.y; }
+    else if (I.lk.id < 0) { I.lk.id = e.pointerId; I.lk.x = p.x; }
   });
   cv.addEventListener('pointermove', e => {
     const p = pos(e);
     if (e.pointerType === 'mouse') { I.mouse.x = p.x; I.mouse.y = p.y; I.useMouse = true; if (I.rmb) { I.look += (p.x - I.lastX) * 0.008; I.lastX = p.x; if (Math.abs(p.x - I.rmbX0) > 6) I.rmbMoved = true; } }
     if (e.pointerId === I.stick.id) { I.stick.x = p.x; I.stick.y = p.y; }
+    if (e.pointerId === I.lk.id) { const dx = p.x - I.lk.x; I.lk.x = p.x; if (dx) { I.look += dx * I.LOOK_SENS; I.lookT = performance.now(); if (Math.abs(dx) > 0.5) I.moved = true; } }
     if (e.pointerId === I.atk.id) { I.atk.x = p.x; I.atk.y = p.y; }
   });
   const up = e => {
     if (e.pointerId === I.stick.id) I.stick.id = -1;
+    if (e.pointerId === I.lk.id) I.lk.id = -1;
     if (e.pointerId === I.atk.id) { if (I.aimStick && I.touch && !I.atk.auto) { const dr = Math.hypot(I.atk.x - I.atk.ox, I.atk.y - I.atk.oy) > 16; I.shotEv = { aim: dr ? I.aim : null }; } I.atk.id = -1; I.atk.auto = false; } // shooters on touch: release fires
     for (const k in I.held) if (I.held[k] === e.pointerId) delete I.held[k];
     if (e.pointerType === 'mouse') { if (I.rmb && !I.rmbMoved && e.button === 2) I.pressed.lock = true; I.mouse.down = false; I.rmb = false; }
@@ -143,7 +157,7 @@ I.bind = function (cv) {
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 };
 I.reset = function () {
-  I.stick.id = I.atk.id = -1; I.held = {}; I.mouse.down = false; I.keys = {};
+  I.stick.id = I.atk.id = I.lk.id = -1; I.held = {}; I.mouse.down = false; I.keys = {};
   const p = I.pressed; p.jump = p.lock = p.p0 = p.p1 = p.p2 = p.p3 = p.ctx = p.pause = p.cycle = p.emote = false; p.sw = -1; I.run = I.runT = false; I.shotEv = null;
 };
 // Called once per frame: resolves all devices into one state.
@@ -154,7 +168,7 @@ I.poll = function () {
   let my = (k.s || k.arrowdown ? 1 : 0) - (k.w || k.arrowup ? 1 : 0);
   if (I.stick.id >= 0) {
     const dx = I.stick.x - I.stick.ox, dy = I.stick.y - I.stick.oy, d = Math.hypot(dx, dy), R = 52;
-    if (d > 8) { const m = Math.min(1, d / R); mx = dx / d * m; my = dy / d * m; }
+    if (d > 8) { const m = Math.min(1, d / R); mx = dx / d * m; my = dy / d * m; if (d > 14) I.moved = true; }
     if (d > R) { I.stick.ox = I.stick.x - dx / d * R; I.stick.oy = I.stick.y - dy / d * R; }
   }
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }

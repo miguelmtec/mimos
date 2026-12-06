@@ -12,7 +12,26 @@ H.EMO = [['miau', '😺', '7'], ['dance', '💃', '8'], ['sit', '🪑', '9'], ['
 // emote buttons live in the calm moments: free roam and city visits, on foot, outside the tutorial
 H.emoOn = G => !!G && G.free && !G.car && !G.tutorial && !G.over && !G.trial;
 // phones: above the stick area; mouse and keyboard: tucked in the bottom-left corner
-H.layoutEmo = function () { const k = H.k, b = H.btn, by = H.h - H.bot, t = I.touch; b.emo = { x: 30 * k, y: by - (t ? 250 : 34) * k, r: 20 * k }; H.EMO.forEach((e, i) => { b['em_' + e[0]] = t ? { x: (34 + i * 60) * k, y: by - 310 * k, r: 25 * k } : { x: (88 + i * 58) * k, y: by - 38 * k, r: 25 * k }; }); b.say = t ? { x: 80 * k, y: by - 250 * k, r: 20 * k } : { x: 30 * k, y: by - 84 * k, r: 20 * k }; H.emoTouch = t; };
+H.layoutEmo = function () {
+  const k = H.k, b = H.btn, by = H.h - H.bot, t = I.touch; H.layoutSide(); const sd = H.side;
+  if (t) { // phones: the toggle sits with the other side buttons; the four big emotes open as a row (leftwards from the right edge in portrait, rightwards from the left edge in landscape)
+    b.emo = sd.emo; H.EMO.forEach((e, i) => { b['em_' + e[0]] = { x: sd.emo.x + (H.port ? -1 : 1) * (i + 1) * 58 * k, y: sd.emo.y, r: 25 * k }; }); b.say = sd.say;
+  } else { b.emo = { x: 30 * k, y: by - 34 * k, r: 20 * k }; H.EMO.forEach((e, i) => { b['em_' + e[0]] = { x: (88 + i * 58) * k, y: by - 38 * k, r: 25 * k }; }); b.say = { x: 30 * k, y: by - 84 * k, r: 20 * k }; }
+  H.emoTouch = t;
+};
+// phones: the secondary round buttons (phone menu, backpack, emotes, chat). Portrait: one column under the minimap and objective on the right edge.
+// Landscape: phone + backpack stay on the right under the minimap, emotes + chat on the left under the cat portraits (the lower right belongs to the action buttons).
+H.layoutSide = function () {
+  const k = H.k, w = H.w, h = H.h, top = H.top, r = 24 * k; H.port = h > w; const s = H.side = {};
+  if (!I.touch) return s;
+  if (H.port) { const x = w - 32 * k, y0 = top + 240 * k, st = 56 * k; s.phone = { x, y: y0, r }; s.inv = { x, y: y0 + st, r }; s.emo = { x, y: y0 + 2 * st, r }; s.say = { x, y: y0 + 3 * st, r }; }
+  else { const x = w - 32 * k; s.phone = { x, y: top + 150 * k, r }; s.inv = { x, y: top + 206 * k, r }; s.emo = { x: 32 * k, y: top + 142 * k, r }; s.say = { x: 32 * k, y: top + 198 * k, r }; }
+  return s;
+};
+H.pop = null; H.popT = 0; // which fold-out menu is open on a phone: 'pw' (the four powers) | 'inv' (quick items) | null
+H.setPop = function (id) { H.pop = id || null; H.popT = 7; };
+// the side buttons hide while the power list is open (it covers their column)
+H.sideOn = () => H.pop !== 'pw';
 H.init = function (canvas) { cv = canvas; c = cv.getContext('2d'); H.resize(); addEventListener('resize', H.resize); };
 H.resize = function () {
   dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -23,7 +42,7 @@ H.resize = function () {
   H.top = st; H.bot = sb;
   const k = H.k, b = H.btn;
   for (let i = 0; i < 3; i++) b['c' + i] = { x: (38 + i * 62) * k, y: st + 40 * k, r: 27 * k };
-  b.pause = { x: w - 126 * k, y: st + 24 * k, r: 17 * k };
+  b.pause = { x: w - 134 * k, y: st + 30 * k, r: 24 * k };
   const by = h - sb;
   H.map = { x: w - 56 * k, y: st + 56 * k, r: 46 * k };
   // emotes: a small toggle on the left edge (above the stick area) that opens four big buttons
@@ -34,34 +53,54 @@ H.resize = function () {
 // Controls. Touch: big ATTACK button bottom-right, the 4 powers in an arc above-left of it, JUMP and RUN along the bottom edge.
 // Keyboard: the 4 powers as a bar at the bottom centre with their letters. Every touch target is at least 44 px (r >= 22).
 H.layoutCtl = function () {
-  const k = H.k, b = H.btn, w = H.w, h = H.h, by = h - H.bot, t = I.touch; H.ctlTouch = t;
-  b.ctx = h < 520 ? { x: w - 236 * k, y: by - 120 * k, r: 31 * k } : { x: w - 60 * k, y: by - 318 * k, r: 31 * k };
+  const k = H.k, b = H.btn, w = H.w, h = H.h, by = h - H.bot, t = I.touch; H.ctlTouch = t; H.layoutSide();
   if (t) {
-    const ax = w - 66 * k, ay = by - 86 * k, R = 98 * k;
-    b.atk = { x: ax, y: ay, r: 46 * k }; H.atkHint = { x: ax, y: ay };
-    [185, 217, 249, 281].forEach((deg, i) => { const a = deg * Math.PI / 180; b['p' + i] = { x: ax + Math.cos(a) * R, y: ay + Math.sin(a) * R, r: 25 * k }; });
-    b.jump = { x: w - 160 * k, y: by - 34 * k, r: 25 * k }; b.run = { x: w - 216 * k, y: by - 34 * k, r: 25 * k };
-    b.energy = { x: w - 150 * k, y: by - 224 * k, w: 130 * k }; delete b.stam;
+    // ATACAR (big), PULAR, CORRER and one ⚡ button that folds out the four powers: five always-visible actions on the right
+    if (H.port) {
+      const ax = w - 62 * k, ay = by - 84 * k;
+      b.atk = { x: ax, y: ay, r: 46 * k }; b.jump = { x: ax, y: ay - 80 * k, r: 28 * k }; b.run = { x: ax - 80 * k, y: ay + 10 * k, r: 28 * k }; b.pw = { x: ax, y: ay - 154 * k, r: 28 * k };
+      b.ctx = { x: ax - 80 * k, y: ay - 64 * k, r: 31 * k };
+      H.popPos = [0, 1, 2, 3].map(i => ({ x: b.pw.x, y: b.pw.y - (i + 1) * 62 * k, r: 27 * k })); // a column above the ⚡ button, names to its left
+    } else {
+      b.atk = { x: w - 64 * k, y: by - 76 * k, r: 46 * k }; b.jump = { x: w - 146 * k, y: by - 52 * k, r: 28 * k }; b.run = { x: w - 210 * k, y: by - 52 * k, r: 28 * k }; b.pw = { x: w - 150 * k, y: by - 130 * k, r: 28 * k };
+      b.ctx = { x: w - 276 * k, y: by - 52 * k, r: 31 * k };
+      H.popPos = [0, 1, 2, 3].map(i => ({ x: b.pw.x - (i + 1) * 98 * k, y: b.pw.y - 18 * k, r: 27 * k })); // a row to the left of the ⚡ button, names under each
+    }
+    H.atkHint = { x: b.atk.x, y: b.atk.y };
+    delete b.energy; delete b.stam; H.applyMode(VP.Game && VP.Game.G);
   } else {
+    b.ctx = h < 520 ? { x: w - 236 * k, y: by - 120 * k, r: 31 * k } : { x: w - 60 * k, y: by - 318 * k, r: 31 * k };
     const gap = 86 * k, cx = w / 2, y = by - 48 * k;
     for (let i = 0; i < 4; i++) b['p' + i] = { x: cx + (i - 1.5) * gap, y, r: 26 * k };
-    delete b.atk; delete b.jump; delete b.run;
+    delete b.atk; delete b.jump; delete b.run; delete b.pw; H.popPos = null;
     b.energy = { x: cx - 2 * gap + 12 * k, y: by - 112 * k, w: 4 * gap - 24 * k }; b.stam = { x: cx - 2 * gap + 12 * k, y: by - 102 * k, w: 4 * gap - 24 * k };
   }
 };
+// on a phone p0..p3 are the fold-out positions; in a car the honk (p0) takes the ⚡ button's place
+H.applyMode = function (G) { const b = H.btn; if (!I.touch || !H.popPos || !b.pw) return; for (let i = 0; i < 4; i++) b['p' + i] = G && G.car && i === 0 ? b.pw : H.popPos[i]; };
 H.hit = function (x, y) {
   const G = VP.Game.G; if (!G) return null;
   if (VP.LifeHUD) { const lh = VP.LifeHUD.hit(x, y, G, H); if (lh) return lh; } // HOOK city-life
-  if (H.emoOn(G)) { if (H.emoOpen > 0) for (const e of H.EMO) { const b = H.btn['em_' + e[0]]; if (U.d2(x, y, b.x, b.y) < (b.r + 4) * (b.r + 4)) return 'em_' + e[0]; } const b = H.btn.emo; if (U.d2(x, y, b.x, b.y) < (b.r + 8) * (b.r + 8)) return 'emo'; }
+  if (H.emoOn(G)) { if (H.emoOpen > 0) for (const e of H.EMO) { const b = H.btn['em_' + e[0]]; if (U.d2(x, y, b.x, b.y) < (b.r + 4) * (b.r + 4)) return 'em_' + e[0]; } const b = H.btn.emo; if (H.sideOn() && U.d2(x, y, b.x, b.y) < (b.r + 8) * (b.r + 8)) return 'emo'; }
   if (G.online && VP.Online) { const o = VP.Online.hudHit(x, y); if (o) return o; }
   if (VP.Prog) { const ph = VP.Prog.hudHit(G, x, y); if (ph) return ph; }
   if (H.ctlTouch !== I.touch) H.layoutCtl();
-  for (const id of ['c0', 'c1', 'c2', 'pause', 'ctx', 'p0', 'p1', 'p2', 'p3', 'jump', 'run', 'atk']) {
-    const b = H.btn[id]; if (!b) continue; if (id === 'ctx' && !G.ctx) continue; if (G.car && (id === 'p1' || id === 'p2' || id === 'p3' || id === 'jump' || id === 'run')) continue;
+  H.applyMode(G); const t = I.touch;
+  for (const id of ['c0', 'c1', 'c2', 'pause', 'ctx', 'p0', 'p1', 'p2', 'p3', 'pw', 'jump', 'run', 'atk']) {
+    const b = H.btn[id]; if (!b) continue; if (id === 'ctx' && !G.ctx) continue; if (G.car && (id === 'p1' || id === 'p2' || id === 'p3' || id === 'jump' || id === 'run' || id === 'pw')) continue;
+    if (t && id[0] === 'p' && id.length === 2 && id !== 'pw' && !(G.car ? id === 'p0' : H.pop === 'pw')) continue; // phone: powers only while the ⚡ list is open (the honk is always there in a car)
+    if (id === 'pw' && !t) continue;
     if (U.d2(x, y, b.x, b.y) < (b.r + 7) * (b.r + 7)) return id;
   }
   if (U.d2(x, y, H.map.x, H.map.y) < H.map.r * H.map.r) return 'pause';
   return null;
+};
+
+// is this screen point on one of the phone's round buttons?
+H.underBtn = function (x, y, pad) {
+  const b = H.btn; for (const id of ['atk', 'jump', 'run', 'pw', 'ctx', 'c0', 'c1', 'c2', 'pause']) { const q = b[id]; if (q && U.d2(x, y, q.x, q.y) < (q.r + pad) * (q.r + pad)) return true; }
+  const sd = H.side || {}; for (const id in sd) { const q = sd[id]; if (U.d2(x, y, q.x, q.y) < (q.r + pad) * (q.r + pad)) return true; }
+  return false;
 };
 
 // ---------- helpers ----------
@@ -127,7 +166,8 @@ H.draw = function (G, dt) {
   if (G.keys > 0) { Art.icon(c, 'key', 148 * k, ly, 8 * k); txt('×' + G.keys, 162 * k, ly + 1, 13 * k, GOLD, 'left'); }
   // ---- objective ----
   const ob = H.ob = VP.Missions.objective(G);
-  const ow = Math.min(w - 20 * k, 420 * k), ox = w > 700 ? w / 2 - ow / 2 : 10 * k, oy = w > 700 ? H.top + 12 * k : H.top + (G.wanted > 0 || G.wantedFlash > 0 ? 142 : 124) * k; // on phones: below the minimap label (and the wanted stars)
+  const ow = w > 700 ? Math.min(420 * k, w - 370 * k) : Math.min(w - 20 * k, 420 * k), ox = w > 700 ? Math.max(w / 2 - ow / 2, 200 * k) : 10 * k, // landscape: between the cat portraits and the pause button
+     oy = w > 700 ? H.top + 12 * k : H.top + (G.wanted > 0 || G.wantedFlash > 0 ? 142 : 124) * k; // on phones: below the minimap label (and the wanted stars)
   const ofs = (w > 700 ? 13.5 : 14.5) * k, lh = w > 700 ? 17 : 18.5; // a touch larger on phones: the goal is the one line everybody must read
   const lines = wrap(ob.txt, ow - 26 * k - (ob.cat ? 30 * k : 0), ofs), oh = (lines.length * lh + 12 + (ob.prog ? 9 : 0)) * k;
   if (G.objFlash > 0) G.objFlash -= dt * 1.2;
@@ -157,7 +197,7 @@ H.draw = function (G, dt) {
     const p = R3.project(ob.at.x, ob.at.y, 1.2), behind = p.z > 1;
     if (!p.on || behind) {
       let dx = p.x - w / 2, dy = p.y - h / 2; if (behind) { dx = -dx; dy = Math.abs(dy) + h; }
-      const an = Math.atan2(dy, dx), ex = U.clamp(w / 2 + Math.cos(an) * w, 34 * k, w - 34 * k), ey = U.clamp(h / 2 + Math.sin(an) * h, H.top + (w > 700 ? 150 : 200) * k, h - (touch ? (ex > w * 0.5 ? 372 : 300) : 190) * k); // on phones: above the ability buttons and the emote button
+      const an = Math.atan2(dy, dx), ex = U.clamp(w / 2 + Math.cos(an) * w, 34 * k, w - 34 * k), ey = U.clamp(h / 2 + Math.sin(an) * h, H.top + (w > 700 ? 150 : 200) * k, h - (touch ? (ex > w * 0.5 ? (H.port ? 300 : 190) : 200) : 190) * k); // on phones: above the action buttons
       c.save(); c.translate(ex, ey); c.rotate(an); Art.poly(c, [16 * k, 0, -8 * k, -11 * k, -3 * k, 0, -8 * k, 11 * k], ob.free ? PINK : GOLD, INK, 2.5); c.restore();
       const dist = Math.round(Math.hypot(ob.at.x - a.x, ob.at.y - a.y) / 24); txt(dist + 'm', ex - Math.cos(an) * 26 * k, ey - Math.sin(an) * 26 * k, 11 * k, '#fff');
     }
@@ -167,8 +207,9 @@ H.draw = function (G, dt) {
   if (VP.Prog) VP.Prog.hudDraw(c, G, dt, { txt, pill, bar });
   // ---- aim reticle (shooters) + controls ----
   reticle(G, a, k, t);
+  if (H.pop && (H.popT -= dt) <= 0) H.pop = null; // the fold-out menus close by themselves
   controls(G, k, t, touch, a);
-  if (H.emoOn(G)) {
+  if (H.emoOn(G) && H.sideOn()) {
     if (H.emoTouch !== touch) H.layoutEmo();
     if (H.emoOpen > 0) H.emoOpen -= dt;
     const eb = H.btn.emo; c.save(); c.globalAlpha = 0.9; c.beginPath(); c.arc(eb.x, eb.y, eb.r, 0, 6.283); c.fillStyle = 'rgba(18,4,31,.62)'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = H.emoOpen > 0 ? GOLD : 'rgba(255,255,255,.7)'; c.stroke(); c.restore();
@@ -176,13 +217,13 @@ H.draw = function (G, dt) {
     if (H.emoOpen > 0) for (const e of H.EMO) { const b = H.btn['em_' + e[0]]; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 6.283); c.fillStyle = 'rgba(18,4,31,.78)'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = TEAL; c.stroke(); c.font = 22 * k + 'px ' + FONT; c.fillStyle = '#fff'; c.fillText(e[1], b.x, b.y - 3 * k); txt(VP.t('em_' + e[0]), b.x, b.y + b.r * 0.62, 9 * k, '#fff', 'center', INK); if (!touch) txt(e[2], b.x - b.r * 0.8, b.y - b.r * 0.8, 11 * k, GOLD); }
     else if (!touch) txt('7 8 9 0', eb.x + eb.r + 30 * k, eb.y, 10 * k, 'rgba(255,255,255,.8)');
   }
-  if (G.online && VP.Online && VP.Online.state === 'on') { // quick phrases (fixed list): the only way to talk
+  if (G.online && VP.Online && VP.Online.state === 'on' && H.sideOn()) { // quick phrases (fixed list): the only way to talk
     const sb = H.btn.say, open = VP.Online.sheet === 'say'; c.save(); c.globalAlpha = 0.92; c.beginPath(); c.arc(sb.x, sb.y, sb.r, 0, 6.283); c.fillStyle = 'rgba(18,4,31,.62)'; c.fill(); c.lineWidth = 2.5; c.strokeStyle = open ? GOLD : TEAL; c.stroke(); c.restore();
     c.font = 19 * k + 'px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText('💬', sb.x, sb.y + 1);
     txt(VP.t('on_chat'), sb.x, sb.y + sb.r + 8 * k, 9 * k, '#fff', 'center', INK);
     if (!touch) txt('T', sb.x + sb.r + 9 * k, sb.y, 10 * k, 'rgba(255,255,255,.8)');
   }
-  if (G.tutorial) tutorial(G, k, t, touch, ob);
+  if (G.tutorial) tutorial(G, k, t, touch, ob); else touchHint(G, k, dt, touch);
   if (G.real < 0.5) { c.fillStyle = 'rgba(18,4,31,' + (1 - G.real * 2) + ')'; c.fillRect(0, 0, w, h); }
   if (G.W.real) txt('© OpenStreetMap', 6, h - 8, 9, 'rgba(255,255,255,.75)', 'left', false, '600');
   if ((VP.debug || VP.ls.get('vp_fps') === '1') && R3) txt(R3.fps + 'fps q' + R3.quality + ' dc' + R3.draws + ' tri' + Math.round((R3.tris || 0) / 1000) + 'k', w / 2, h - 12, 11, '#fff');
@@ -207,6 +248,11 @@ function powerBtn(G, cat, i, touch, k, t) {
   emo(P.emoji(id), b.x, b.y + 1, b.r * 0.95);
   if (cd > 0.05) txt(cd >= 10 ? '' + Math.ceil(cd) : cd.toFixed(1), b.x, b.y, Math.max(12, b.r * 0.62), '#fff');
   c.restore();
+  if (touch) { // fold-out list: the power's name next to its button (left of it in portrait, under it in landscape)
+    const nm = P.nameOf(id), lb = nm.length > (H.port ? 20 : 12) ? nm.slice(0, H.port ? 19 : 11) + '…' : nm; c.font = '800 ' + 11.5 * k + 'px ' + FONT; const tw = c.measureText(lb).width + 16 * k, lh = 22 * k;
+    const lx = H.port ? b.x - b.r - 8 * k - tw : b.x - tw / 2, ly = H.port ? b.y - lh / 2 : b.y + b.r + 5 * k;
+    pill(lx, ly, tw, lh, 'rgba(18,4,31,.88)', ready ? col : 'rgba(255,255,255,.35)'); txt(lb, lx + tw / 2, ly + lh / 2 + 0.5, 11.5 * k, ready ? '#fff' : 'rgba(255,255,255,.7)', 'center', false, '800');
+  }
   if (!touch) { const nm = P.nameOf(id); txt(nm.length > 17 ? nm.slice(0, 16) + '…' : nm, b.x, b.y + b.r + 10 * k, 9.5 * k, ready ? '#fff' : 'rgba(255,255,255,.65)'); pill(b.x - 9 * k, b.y - b.r - 9 * k, 18 * k, 17 * k, 'rgba(18,4,31,.88)', GOLD); txt('ZXCV'[i], b.x, b.y - b.r - 0.5 * k, 11.5 * k, GOLD, 'center', false); }
 }
 function controls(G, k, t, touch, a) {
@@ -219,7 +265,17 @@ function controls(G, k, t, touch, a) {
     if (x === 'revive') { c.beginPath(); c.arc(b.ctx.x, b.ctx.y, b.ctx.r + 5, -Math.PI / 2, -Math.PI / 2 + G.revive * 6.283); c.strokeStyle = '#7CFF6B'; c.lineWidth = 5; c.stroke(); if (G.revive <= 0) txt(VP.t('hold'), b.ctx.x, b.ctx.y - b.ctx.r - 12 * k, 11 * k, '#fff'); }
     if (!touch) txt('E', b.ctx.x - b.ctx.r, b.ctx.y - b.ctx.r, 12 * k, GOLD);
   }
-  for (let i = 0; i < 4; i++) powerBtn(G, a, i, touch, k, t);
+  if (touch) {
+    H.applyMode(G);
+    if (G.car) powerBtn(G, a, 0, touch, k, t);
+    else {
+      const P0 = VP.Powers; let nReady = 0; if (P0 && P0.ready) for (let i = 0; i < 4; i++) { const id = P0.slot(a, i); if (id && P0.cdOf(a, i) <= 0 && a.pe >= P0.cost(id)) nReady++; }
+      const pb = b.pw, open = H.pop === 'pw'; roundBtn(pb, open ? GOLD : '#8ff3ff', '⚡', VP.t('k_pw'), k);
+      c.beginPath(); c.arc(pb.x, pb.y, pb.r + 4, -Math.PI / 2, -Math.PI / 2 + U.clamp(a.pe / 100, 0, 1) * 6.283); c.lineWidth = 3.5; c.strokeStyle = '#8ff3ff'; c.stroke();
+      if (nReady && !open) { c.beginPath(); c.arc(pb.x + pb.r * 0.72, pb.y - pb.r * 0.7, 9 * k, 0, 6.283); c.fillStyle = GOLD; c.fill(); txt('' + nReady, pb.x + pb.r * 0.72, pb.y - pb.r * 0.7 + 0.5, 11 * k, INK, 'center', false); }
+      if (open) for (let i = 0; i < 4; i++) powerBtn(G, a, i, touch, k, t);
+    }
+  } else for (let i = 0; i < 4; i++) powerBtn(G, a, i, touch, k, t);
   const P = VP.Powers, pcol = CATCOL[a.name], atk = P && P.ready ? P.attacks()[Game_atk(a)] : null;
   // power energy
   const eb = H.btn.energy;
@@ -257,6 +313,7 @@ function reticle(G, a, k, t) {
   const r = G.ret, R3 = VP.R3; if (!r || !R3 || !R3.ok || G.car || a.down) { H.retOn = false; return; }
   const p = R3.project(r.x, r.y, 0.6); if (!p.on) { if (r.mode === 'stick' && p.z < 1) { p.x = Math.max(26, Math.min(H.w - 26, p.x)); p.y = Math.max(H.top + 26, Math.min(H.h - H.bot - 26, p.y)); } else { H.retOn = false; return; } }
   const q = R3.project(a.x, a.y, 0.6), tg = r.tgt, col = tg ? '#ff4f5e' : CATCOL[a.name];
+  if (I.touch && r.mode !== 'stick' && H.underBtn(p.x, p.y, 14 * k)) { H.retOn = false; return; } // the auto-aim reticle never sits on top of a button
   if (!H.ret || !H.retOn) H.ret = { x: p.x, y: p.y }; H.retOn = true;
   const sp = r.mode === 'stick' ? 1 : tg ? 0.5 : 0.85; H.ret.x += (p.x - H.ret.x) * sp; H.ret.y += (p.y - H.ret.y) * sp;
   H.retInfo = { x: H.ret.x, y: H.ret.y, mode: r.mode, snapped: !!tg, locked: r.mode === 'lock' };
@@ -268,6 +325,19 @@ function reticle(G, a, k, t) {
   c.save(); c.translate(x, y); c.rotate(spin); c.lineWidth = 3.4; c.strokeStyle = INK; c.beginPath(); c.arc(0, 0, rr, 0, 6.283); c.stroke(); c.lineWidth = 2.2; c.strokeStyle = col; c.beginPath(); c.arc(0, 0, rr, 0, 6.283); c.stroke();
   for (let i = 0; i < 4; i++) { c.rotate(Math.PI / 2); c.lineWidth = 3.4; c.strokeStyle = INK; c.beginPath(); c.moveTo(rr + 2 * k, 0); c.lineTo(rr + 9 * k, 0); c.stroke(); c.lineWidth = 2.2; c.strokeStyle = col; c.beginPath(); c.moveTo(rr + 2 * k, 0); c.lineTo(rr + 9 * k, 0); c.stroke(); }
   c.restore(); c.beginPath(); c.arc(x, y, 2.6 * k, 0, 6.283); c.fillStyle = col; c.fill();
+}
+
+// first-time touch hint: how to walk, look and attack. Gone for good after the first movement (stick or swipe).
+let thA = 1;
+function touchHint(G, k, dt, touch) {
+  if (!touch || G.over || G.trial || VP.ls.get('vp_th') === '1' || H.pop || H.emoOpen > 0) return;
+  if (I.moved) { thA -= dt * 2.5; if (thA <= 0) { VP.ls.set('vp_th', '1'); return; } } else thA = 1;
+  const lines = [['👆', VP.t('th_move')], ['↔️', VP.t('th_look')], ['🐾', VP.t('th_atk')]], fs = 14 * k, lh = 30 * k;
+  c.font = '800 ' + fs + 'px ' + FONT; let tw = 0; for (const l of lines) tw = Math.max(tw, c.measureText(l[1]).width); tw += 62 * k; tw = Math.min(tw, H.w - 20 * k);
+  const x = H.w / 2 - tw / 2, hh = lines.length * lh + 14 * k, y = H.port ? H.h * 0.42 : H.h * 0.3;
+  c.save(); c.globalAlpha = Math.max(0, thA) * 0.96; pill(x, y, tw, hh, 'rgba(18,4,31,.82)', GOLD);
+  lines.forEach((l, i) => { const ly = y + 7 * k + lh * (i + 0.5); emo(l[0], x + 24 * k, ly, 17 * k); txt(l[1], x + 44 * k, ly + 0.5, fs, '#fff', 'left', false, '800'); });
+  c.restore();
 }
 
 // first-play hints: a pulsing ring on the control the current step asks for, plus a short caption

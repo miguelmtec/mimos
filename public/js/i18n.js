@@ -190,6 +190,7 @@ const L = {
   tu_move: ['Bem-vindo! Ande até o marcador', 'Welcome! Walk to the marker'], tu_attack: ['Ataque o vira-lata tonto', 'Attack the dizzy mutt'], tu_switch: ['Troque de gato', 'Switch to another cat'], tu_revive: ['Alguém desmaiou! Chegue perto e SEGURE o botão de ação', 'Someone fainted! Get close and HOLD the action button'], tu_done: ['Mandou bem! A cidade é sua 🐾', 'Well done! The city is yours 🐾'],
   tu_hMoveT: ['Arraste aqui para andar', 'Drag here to move'], tu_hMoveK: ['Setas ou WASD para andar', 'Arrows or WASD to move'], tu_hAtkT: ['Segure o botão grande para atacar', 'Hold the big button to attack'], tu_hAtkK: ['Espaço (ou clique) para atacar', 'Space (or click) to attack'],
   tu_hSwT: ['Toque em outro gato', 'Tap another cat'], tu_hSwK: ['Teclas 1 · 2 · 3 (ou Q)', 'Keys 1 · 2 · 3 (or Q)'], tu_hRevT: ['Segure!', 'Hold!'], tu_hRevK: ['Segure E', 'Hold E'], tu_hRevGo: ['Vá até o gato caído', 'Go to the fainted cat'],
+  th_move: ['Arraste à esquerda para andar', 'Drag on the left to walk'], th_look: ['Deslize à direita para olhar', 'Swipe on the right to look around'], th_atk: ['ATACAR para atacar', 'Tap ATTACK to attack'], k_pw: ['PODERES', 'POWERS'],
   tu_skip: ['Pular treino', 'Skip training'], tu_replay: ['Refazer o treino', 'Replay training'],
   // chapters, daily, weekly
   chapters: ['Capítulos', 'Chapters'], story: ['História', 'Story'], ch_need: ['Abre com {0}⭐ (você tem {1})', 'Opens at {0}⭐ (you have {1})'], ch_new: ['NOVO', 'NEW'],

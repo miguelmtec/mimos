@@ -10,9 +10,9 @@ const reset = (page, i) => page.evaluate(i => { const G = __vp.G, c = G.cats[i];
   await L.serve();
   // ---------- desktop: keyboard + mouse ----------
   { const { browser, page, errors } = await L.open(false, { locale: 'en-US' });
-    ok('EN default for en-US', (await page.locator('[data-act=play]').textContent()).includes('PLAY'));
+    ok('EN default for en-US', /Story/i.test(await page.locator('[data-act=play]').textContent()));
     await page.locator('[data-act=lang]').first().click({ force: true }); await page.waitForTimeout(200);
-    ok('lang toggle to PT', (await page.locator('[data-act=play]').textContent()).includes('JOGAR'));
+    ok('lang toggle to PT', /Hist[óo]ria/i.test(await page.locator('[data-act=play]').textContent()));
     ok('footer + follow link', await page.evaluate(() => !!document.querySelector('.foot a[href="https://www.instagram.com/mimo.mimosa.morticia/"]') && /sem vínculo/.test(document.querySelector('.foot').textContent)));
     await page.evaluate(() => __vp.start(1)); await page.waitForTimeout(1200);
     ok('help text lists Espaço / Shift / Ctrl / Z X C V', await page.evaluate(() => { const h = VP.t('howTxt'); return /Espaço/.test(h) && /Shift/.test(h) && /Ctrl/.test(h) && /Alt\/Option/.test(h) && /Z X C V/.test(h); }));
@@ -153,26 +153,55 @@ const reset = (page, i) => page.evaluate(i => { const G = __vp.G, c = G.cats[i];
     ok('desktop zero console errors', errors.length === 0); if (errors.length) console.log(errors.slice(0, 5));
     await browser.close(); }
   // ---------- phone: left stick + attack button + jump / run / 4 powers ----------
-  for (const mode of ['portrait', 'landscape']) {
+  for (const [mode, vw, vh] of [['portrait', 390, 844], ['portrait-360', 360, 740], ['landscape', 844, 390], ['landscape-740', 740, 360]].filter(m => !process.env.VP_MODE || m[0] === process.env.VP_MODE)) {
     const { browser, page, errors } = await L.open(true);
-    if (mode === 'landscape') { await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(400); }
-    ok(mode + ': PT default for pt-BR', (await page.locator('[data-act=play]').textContent()).includes('JOGAR'));
+    if (vw !== 390) { await page.setViewportSize({ width: vw, height: vh }); await page.waitForTimeout(400); }
+    ok(mode + ': PT default for pt-BR', /Hist[óo]ria/i.test(await page.locator('[data-act=play]').textContent()));
     await page.evaluate(() => __vp.start(1)); await page.waitForTimeout(1200);
     await clear(page);
     const ev = (type, id, x, y) => page.evaluate(([type, id, x, y]) => { const cv = document.getElementById('hud'); cv.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true, isPrimary: id === 1 })); }, [type, id, x, y]);
     const b = await page.evaluate(() => JSON.parse(JSON.stringify(VP.HUD.btn)));
     const W = await page.evaluate(() => ({ w: VP.HUD.w, h: VP.HUD.h, top: VP.HUD.top, bot: VP.HUD.bot }));
-    // layout: 44 px targets, nothing overlapping, nothing under the minimap / pause, all inside the screen
-    const ids = ['p0', 'p1', 'p2', 'p3', 'jump', 'run', 'atk'];
-    ok(mode + ': touch targets >= 44 px', ids.every(i => b[i].r * 2 >= 44), ids.map(i => b[i].r * 2));
-    let overlap = []; for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const A = b[ids[i]], B = b[ids[j]]; if (Math.hypot(A.x - B.x, A.y - B.y) < A.r + B.r) overlap.push(ids[i] + '/' + ids[j]); }
-    ok(mode + ': buttons do not overlap each other', overlap.length === 0, overlap);
-    const keep = ['c0', 'c1', 'c2', 'pause', 'emo']; const mm = await page.evaluate(() => VP.HUD.map);
-    let clash = []; for (const i of ids) { const A = b[i]; if (Math.hypot(A.x - mm.x, A.y - mm.y) < A.r + mm.r) clash.push(i + '/minimap'); if (Math.hypot(A.x - b.pause.x, A.y - b.pause.y) < A.r + b.pause.r) clash.push(i + '/pause'); for (const q of ['c0', 'c1', 'c2', 'emo']) if (Math.hypot(A.x - b[q].x, A.y - b[q].y) < A.r + b[q].r) clash.push(i + '/' + q); }
-    ok(mode + ': no overlap with minimap / pause / portraits / emotes', clash.length === 0, clash); void keep;
-    ok(mode + ': inside the safe area', ids.every(i => b[i].x - b[i].r >= 0 && b[i].x + b[i].r <= W.w && b[i].y - b[i].r >= W.top && b[i].y + b[i].r <= W.h - W.bot), W);
-    const inv = await page.evaluate(() => { const l = VP.Prog.hudLayout(__vp.G), o = []; for (const i of ['p0', 'p1', 'p2', 'p3', 'jump', 'run', 'atk']) for (const q in l) { const A = VP.HUD.btn[i]; if (l[q].r && Math.hypot(A.x - l[q].x, A.y - l[q].y) < A.r + l[q].r) o.push(i + '/' + q); } return o; });
-    ok(mode + ': no overlap with the item row', inv.length === 0, inv);
+    // layout: 48 px targets, nothing overlapping, nothing under the minimap / pause, all inside the screen. Always visible: ATACAR, PULAR, CORRER and one ⚡ button (the four powers fold out of it).
+    const ids = ['pw', 'jump', 'run', 'atk'], pids = ['p0', 'p1', 'p2', 'p3'];
+    const side = await page.evaluate(() => JSON.parse(JSON.stringify(VP.HUD.side)));
+    ok(mode + ': at most 5 always-visible action buttons on the right (ATACAR, PULAR, CORRER, PODERES + ctx)', ids.length <= 5 && ids.every(i => b[i]));
+    ok(mode + ': touch targets >= 48 px', ids.concat(pids, ['pause', 'c0', 'c1', 'c2']).every(i => b[i].r * 2 >= 48) && Object.values(side).every(q => q.r * 2 >= 48), ids.concat(pids).map(i => b[i].r * 2));
+    const circ = (A, B) => Math.hypot(A.x - B.x, A.y - B.y) < A.r + B.r;
+    const mm = await page.evaluate(() => VP.HUD.map), all = Object.assign({}, side);
+    let overlap = []; const lay = (names, extra) => { for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) if (circ(b[names[i]], b[names[j]])) overlap.push(names[i] + '/' + names[j]); for (const n of names) for (const q of ['c0', 'c1', 'c2', 'pause']) if (circ(b[n], b[q])) overlap.push(n + '/' + q); for (const n of names) if (Math.hypot(b[n].x - mm.x, b[n].y - mm.y) < b[n].r + mm.r) overlap.push(n + '/minimap'); if (extra) for (const n of names) for (const q in extra) if (circ(b[n], extra[q])) overlap.push(n + '/' + q); };
+    lay(ids.concat(['ctx']), all); lay(pids.concat(['pw'])); lay(pids, { atk: b.atk, jump: b.jump, run: b.run, ctx: b.ctx });
+    ok(mode + ': buttons do not overlap each other, the minimap, pause, portraits or the side buttons', overlap.length === 0, overlap);
+    ok(mode + ': inside the safe area', ids.concat(pids, ['ctx']).every(i => b[i].x - b[i].r >= 0 && b[i].x + b[i].r <= W.w && b[i].y - b[i].r >= W.top && b[i].y + b[i].r <= W.h - W.bot), W);
+    { const sidec = Object.keys(side); let o2 = []; for (let i = 0; i < sidec.length; i++) for (let j = i + 1; j < sidec.length; j++) if (circ(side[sidec[i]], side[sidec[j]])) o2.push(sidec[i] + '/' + sidec[j]); for (const q of sidec) { for (const n of ['c0', 'c1', 'c2', 'pause']) if (circ(side[q], b[n])) o2.push(q + '/' + n); if (Math.hypot(side[q].x - mm.x, side[q].y - mm.y) < side[q].r + mm.r) o2.push(q + '/minimap'); }
+      ok(mode + ': the phone / backpack / emote / chat buttons do not overlap anything (the 📱 one included)', o2.length === 0, o2); }
+    const inv = await page.evaluate(() => { const l = VP.Prog.hudLayout(__vp.G); return Object.keys(l); });
+    ok(mode + ': items collapsed into the backpack button by default', inv.join() === 'inv', inv);
+    ok(mode + ': swipe hint is on screen before the first move', await page.evaluate(() => VP.I.moved === false && VP.ls.get('vp_th') !== '1'));
+    // swipe on the empty right side turns the camera and never attacks; a left drag walks straight ahead (no spiral)
+    { await page.evaluate(() => { VP.R3.snapCamera(-Math.PI / 2); VP.I.yaw = -Math.PI / 2; }); await page.waitForTimeout(400);
+      const y0 = await page.evaluate(() => VP.R3._dbg().cam.yaw), sx = Math.round(W.w * 0.7), sy = Math.round(W.h * 0.45);
+      await ev('pointerdown', 20, sx, sy); for (let i = 1; i <= 10; i++) { await ev('pointermove', 20, sx + i * 12, sy); await page.waitForTimeout(30); }
+      const mid = await page.evaluate(() => ({ atk: VP.I.atk.id, attack: VP.I.attack, lk: VP.I.lk.id, yaw: VP.R3._dbg().cam.yaw, bullets: __vp.G.bullets.length })); await ev('pointerup', 20, sx + 120, sy); await page.waitForTimeout(200);
+      ok(mode + ': a right-side swipe turns the camera (yaw changes) and does not attack', Math.abs(mid.yaw - y0) > 0.4 && mid.atk < 0 && !mid.attack && mid.lk === 20 && mid.bullets === 0, { y0, mid });
+      await ev('pointerdown', 21, sx, sy); for (let i = 1; i <= 10; i++) { await ev('pointermove', 21, sx - i * 12, sy); await page.waitForTimeout(30); } await ev('pointerup', 21, sx - 120, sy); await page.waitForTimeout(150);
+      const y2 = await page.evaluate(() => VP.R3._dbg().cam.yaw); ok(mode + ': swiping the other way turns it back', Math.abs(y2 - y0) < Math.abs(mid.yaw - y0), { y0, y2 });
+      await clear(page); await page.evaluate(() => { for (const c of __vp.G.cats) { c.x = __vp.G.cats[0].x; } VP.R3.snapCamera(-Math.PI / 2); });
+      const q0 = await page.evaluate(() => { const c = __vp.G.cats[0]; return { x: c.x, y: c.y, yaw: VP.R3._dbg().cam.yaw }; });
+      const lx = 90, ly = W.h - 130; await ev('pointerdown', 22, lx, ly); await ev('pointermove', 22, lx, ly - 60);
+      const tr = []; for (let i = 0; i < 14; i++) { await page.waitForTimeout(150); tr.push(await page.evaluate(() => { const c = __vp.G.cats[0]; return [c.x, c.y, VP.R3._dbg().cam.yaw]; })); }
+      await ev('pointerup', 22, lx, ly - 60);
+      const q1 = tr[tr.length - 1], run = Math.hypot(q1[0] - q0.x, q1[1] - q0.y), dev = Math.max(...tr.map(t => { const dx = t[0] - q0.x, dy = t[1] - q0.y, fx = Math.cos(q0.yaw), fy = Math.sin(q0.yaw); return Math.abs(dx * -fy + dy * fx); })), yawDrift = Math.abs(q1[2] - q0.yaw);
+      ok(mode + ': a left drag walks the cat straight ahead (no sideways drift, camera does not spiral)', run > 40 && dev < Math.max(12, run * 0.12) && yawDrift < 0.12, { run, dev, yawDrift });
+      ok(mode + ': the swipe hint is gone after the first movement', await until(page, () => VP.ls.get('vp_th') === '1', null, 4000)); }
+    const usePower = async (i, id) => { if (!(await page.evaluate(() => VP.HUD.pop === 'pw'))) { await ev('pointerdown', id + 100, b.pw.x, b.pw.y); await ev('pointerup', id + 100, b.pw.x, b.pw.y); await page.waitForTimeout(80); } await ev('pointerdown', id, b['p' + i].x, b['p' + i].y); await ev('pointerup', id, b['p' + i].x, b['p' + i].y); };
+    // popups: the ⚡ list with the four powers (names, no overlap), then back
+    await ev('pointerdown', 30, b.pw.x, b.pw.y); await ev('pointerup', 30, b.pw.x, b.pw.y);
+    ok(mode + ': the ⚡ button opens the four powers', await until(page, () => VP.HUD.pop === 'pw'));
+    { const b2 = await page.evaluate(() => JSON.parse(JSON.stringify(VP.HUD.btn))); let ov = []; const nm = ['p0', 'p1', 'p2', 'p3', 'pw', 'atk', 'jump', 'run']; for (let i = 0; i < nm.length; i++) for (let j = i + 1; j < nm.length; j++) if (circ(b2[nm[i]], b2[nm[j]])) ov.push(nm[i] + '/' + nm[j]);
+      for (const n of pids) for (const q of ['c0', 'c1', 'c2', 'pause']) if (circ(b2[n], b2[q])) ov.push(n + '/' + q); for (const n of pids) if (Math.hypot(b2[n].x - mm.x, b2[n].y - mm.y) < b2[n].r + mm.r) ov.push(n + '/minimap');
+      ok(mode + ': the opened powers overlap nothing and stay on screen', ov.length === 0 && pids.every(i => b2[i].x - b2[i].r >= 0 && b2[i].x + b2[i].r <= W.w && b2[i].y - b2[i].r >= W.top && b2[i].y + b2[i].r <= W.h - W.bot), ov); }
+    await L.shot(page, 'pc-test-' + mode + '-powers');
     // movement stick
     const p0 = await page.evaluate(() => ({ x: __vp.G.cats[0].x, y: __vp.G.cats[0].y }));
     await ev('pointerdown', 1, 90, W.h - 160); await ev('pointermove', 1, 90, W.h - 230);
@@ -200,9 +229,9 @@ const reset = (page, i) => page.evaluate(i => { const G = __vp.G, c = G.cats[i];
     ok(mode + ': a quick tap shoots at the auto-target', await until(page, () => __vp.G.bullets.length > 0 || __vp.G.dogs.some(d => d.hp < d.max)));
     // powers
     await reset(page, 0); await clear(page);
-    await ev('pointerdown', 6, b.p0.x, b.p0.y); await ev('pointerup', 6, b.p0.x, b.p0.y);
+    await usePower(0, 6);
     ok(mode + ': power button 1 (Soneca)', await until(page, () => __vp.G.cats[0].cdS > 5));
-    await ev('pointerdown', 6, b.p2.x, b.p2.y); await ev('pointerup', 6, b.p2.x, b.p2.y);
+    await usePower(2, 6);
     ok(mode + ': power button 3 (Travesseiro-Escudo)', await until(page, () => __vp.G.cats[0].shieldT > 2));
     // switching to Mimosa: the attack button is a plain "hold to hit" for melee (no reticle)
     await ev('pointerdown', 7, b.c1.x, b.c1.y); await ev('pointerup', 7, b.c1.x, b.c1.y);
@@ -211,11 +240,12 @@ const reset = (page, i) => page.evaluate(i => { const G = __vp.G, c = G.cats[i];
     await ev('pointerdown', 8, b.atk.x, b.atk.y);
     ok(mode + ': holding ATTACK bites (Mimosa) and shows no reticle', await until(page, () => __vp.G.cats[1].atk > 0 || __vp.G.cats[1].combo > 0) && await page.evaluate(() => VP.HUD.retOn !== true || __vp.G.ret === null));
     await ev('pointerup', 8, b.atk.x, b.atk.y);
-    await ev('pointerdown', 9, b.p1.x, b.p1.y); await ev('pointerup', 9, b.p1.x, b.p1.y);
+    await usePower(1, 9);
     ok(mode + ': power button 2 (Unhada Relâmpago)', await until(page, () => __vp.G.cats[1].pcd[1] > 1 || __vp.G.cats[1].dashT > 0));
+    await until(page, () => __vp.G.cats[1].dashT <= 0 && __vp.G.cats[1].atk <= 0); // let the dash end before staging the revive
     await page.evaluate(() => { const G = __vp.G; for (const e of G.dogs) e.dead = true; const c = G.cats[0], a = G.cats[1]; c.x = a.x + 30; c.y = a.y; c.hp = 0; c.down = true; VP.S.lives = 3; }); await until(page, () => __vp.G.ctx && __vp.G.ctx.k === 'revive');
     await page.waitForTimeout(100); await L.shot(page, 'm-' + mode + '-hud');
-    await ev('pointerdown', 10, b.ctx.x, b.ctx.y); ok(mode + ': hold revive button', await until(page, () => !__vp.G.cats[0].down)); await ev('pointerup', 10, b.ctx.x, b.ctx.y);
+    await ev('pointerdown', 10, b.ctx.x, b.ctx.y); ok(mode + ': hold revive button', await until(page, () => !__vp.G.cats[0].down), await page.evaluate(() => ({ held: VP.I.held, ch: VP.I.ctxHeld, rev: __vp.G.revive, ctx: __vp.G.ctx && __vp.G.ctx.k, hit: VP.HUD.hit(VP.HUD.btn.ctx.x, VP.HUD.btn.ctx.y), pop: VP.HUD.pop, act: __vp.G.active, down: __vp.G.cats.map(c => c.down + ':' + Math.round(c.hp)), dist: Math.round(Math.hypot(__vp.G.cats[0].x - __vp.G.cats[1].x, __vp.G.cats[0].y - __vp.G.cats[1].y)), dash: __vp.G.cats[1].dashT, stick: VP.I.stick.id, mx: VP.I.mx, my: VP.I.my, lives: VP.S.lives, screen: VP.UI.screen, st: VP.UI.state, over: !!__vp.G.over }))); await ev('pointerup', 10, b.ctx.x, b.ctx.y);
     await ev('pointerdown', 11, b.pause.x, b.pause.y); await ev('pointerup', 11, b.pause.x, b.pause.y);
     ok(mode + ': pause button', await until(page, () => __vp.state().screen === 'pause'));
     ok(mode + ': audio unlocked after tap', await page.evaluate(() => !!VP.Audio.ctx));

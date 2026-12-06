@@ -32,7 +32,9 @@ R.init = function (cv) {
     renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: !mobile, powerPreference: 'high-performance', alpha: false, stencil: false });
   } catch (e) { return false; }
   if (!renderer.getContext()) return false;
-  R.quality = mobile ? 1 : 2;
+  // phones (short side under 600 px: Instagram's in-app browser is slow) start on low quality; the auto-quality loop raises it to medium when the frame rate holds above 56 for a while. Tablets start on medium, desktops on high.
+  R.phone = mobile && Math.min(screen.width || 9999, screen.height || 9999) < 600;
+  R.quality = R.phone ? 0 : mobile ? 1 : 2;
   try { const q = VP.ls.get('vp_quality'); if (q !== null && q !== '') R.quality = U.clamp(+q, 0, 2); } catch (e) { /* ignore */ }
   setDetail(R.quality === 0);
   cv.addEventListener('webglcontextlost', e => { e.preventDefault(); R.lost = true; if (VP.UI && VP.UI.toast) VP.UI.toast(VP.t('ctxLost')); });
@@ -61,7 +63,7 @@ R.resize = function () {
   if (fx.mat) fx.mat.uniforms.scale.value = sc; if (city) city.glowMat.uniforms.scale.value = sc; if (fx.glowMat) fx.glowMat.uniforms.scale.value = sc;
   if (stageCam) { stageCam.aspect = w / h; stageCam.updateProjectionMatrix(); }
 };
-R.setQuality = function (q, auto) { q = U.clamp(q, 0, 2); if (q === R.quality) return; const lowChanged = (q === 0) !== (R.quality === 0); R.quality = q; if (!auto) VP.ls.set('vp_quality', '' + q); setDetail(q === 0); if (lowChanged && dyn) { for (const [, o] of ents) dyn.remove(o); ents.clear(); } R.resize(); };
+R.setQuality = function (q, auto) { q = U.clamp(q, 0, 2); if (!auto) VP.ls.set('vp_quality', '' + q); if (q === R.quality) return; const lowChanged = (q === 0) !== (R.quality === 0); R.quality = q; setDetail(q === 0); if (lowChanged && dyn) { for (const [, o] of ents) dyn.remove(o); ents.clear(); } R.resize(); };
 // auto quality: measured FPS, only steps down (or back up once things are clearly fine)
 let fpsAcc = 0, fpsN = 0, lowT = 0, highT = 0;
 function autoQuality(dt) {
@@ -353,6 +355,7 @@ function setXmas(on) {
   xmas.visible = true;
 }
 // ---------- camera ----------
+const _pc = new Float32Array(80);
 function updateCamera(G, dt) {
   const a = G.car || G.cats[G.active];
   const tx = a.x * S, tz = a.y * S, by = !G.car && (a.plat || a.jump) ? catY(a) : H0(a.x, a.y);
@@ -360,10 +363,16 @@ function updateCamera(G, dt) {
   // manual look (desktop RMB drag / HUD) + gentle auto-follow
   cam.yaw += I.look; I.look = 0;
   if (G.car) { const d = U.angDiff(cam.yaw, G.car.a + (G.car.spd < -20 ? Math.PI : 0)); cam.yaw += d * Math.min(1, dt * (0.8 + Math.min(2.2, Math.abs(G.car.spd) / 120))); }
-  else if (!I.rmb) { const m = Math.hypot(I.rawx || 0, I.rawy || 0); if (m > 0.3 && !I.attack) { cam.yaw += (I.rawx || 0) * dt * 1.15 * (I.rawy > 0.5 ? 0.4 : 1); } }
+  else if (I.stick.id >= 0 && I.touch && !I.useMouse) { // phone stick: no sideways auto-turn (it made the cat chase its own tail). Only after walking forward for a moment does the camera ease in behind the cat; swiping to look pauses it.
+    const fw = -(I.rawy || 0), side = Math.abs(I.rawx || 0), now = performance.now();
+    if (fw > 0.55 && side < 0.6) cam.fwdT = (cam.fwdT || 0) + dt; else cam.fwdT = 0;
+    if (cam.fwdT > 0.7 && now - I.lookT > 1500 && I.lk.id < 0) { const d = U.angDiff(cam.yaw, Math.atan2(I.my, I.mx)); if (Math.abs(d) > 0.1 && Math.abs(d) < 1.0) cam.yaw += d * Math.min(1, dt * 0.9); }
+  } else { cam.fwdT = 0; if (!I.rmb) { const m = Math.hypot(I.rawx || 0, I.rawy || 0); if (m > 0.3 && !I.attack) { cam.yaw += (I.rawx || 0) * dt * 1.15 * (I.rawy > 0.5 ? 0.4 : 1); } } }
   if (G.over && G.won) cam.yaw += dt * 0.5;
   const hilly = W.real && (W.real.tags || []).includes('morro') && (W.real.tags || []).includes('comunidade'); // steep, dense maps: look from higher up so the alleys stay readable
-  const wantDist = G.over && G.won ? 6 : G.car ? 12.5 + Math.abs(G.car.spd) * 0.008 : (G.boss && !G.boss.dead ? 12 : hilly ? 10.5 : 8.6) * (R.w < R.h ? 1.06 : 1), pitch0 = G.car ? (hilly ? 0.5 : 0.36) : hilly ? 0.78 : 0.44;
+  // phones: portrait pulls well back and up so the street ahead is visible and the active cat sits in the lower middle; landscape a little back
+  const port = R.w < R.h, ph = I.touch && !G.car && !(G.over && G.won), pm = ph ? (port ? 1.7 : 1.3) : port ? 1.06 : 1;
+  const wantDist = G.over && G.won ? 6 : G.car ? 12.5 + Math.abs(G.car.spd) * 0.008 : (G.boss && !G.boss.dead ? 12 : hilly ? 10.5 : 8.6) * pm, pitch0 = G.car ? (hilly ? 0.5 : 0.36) : hilly ? 0.78 : 0.44 + (ph ? (port ? 0.16 : 0.08) : 0);
   // arriving in a real city: start low, looking at the horizon (and at the skyline landmark, if the city has one), then ease up
   // (hemmed in by buildings, the low shot is skipped: the leader must stay in frame)
   if (cam.intro > 0) cam.intro -= dt; const lookUp = cam.intro > 0 ? Math.min(1, cam.intro / 1.4) * Math.min(1, Math.pow(cam.dist / wantDist, 2)) : 0, lu = lookUp * lookUp * (3 - 2 * lookUp), pitch = pitch0 + (0.1 - pitch0) * lu;
@@ -371,6 +380,15 @@ function updateCamera(G, dt) {
   const fx0 = Math.cos(cam.yaw), fz0 = Math.sin(cam.yaw);
   let maxD = wantDist;
   for (let i = 2; i <= 10; i++) { const d = wantDist * i / 10, px = (tx - fx0 * d * Math.cos(pitch)) / S, py = (tz - fz0 * d * Math.cos(pitch)) / S, tX = Math.floor(px / 48), tY = Math.floor(py / 48); if (tX >= 0 && tY >= 0 && tX < W.W && tY < W.H && W.gnd[tY * W.W + tX] === 9 && 1.2 + d * Math.sin(pitch) < 5) { maxD = Math.max(3.2, d - wantDist / 10); break; } }
+  if (ph && W.palms && W.palms.length) { // phones sit further back: do not let a palm crown swallow the lens
+    const cp = Math.cos(pitch), sp = Math.sin(pitch), R2 = (wantDist + 4) * (wantDist + 4); let n = 0;
+    for (const p of W.palms) { const dx = p.x * S - tx, dz = p.y * S - tz; if (dx * dx + dz * dz < R2) { _pc[n++] = p.x * S; _pc[n++] = p.y * S; if (n >= 80) break; } }
+    if (n) { // a crown (about 7 to 8.6 high) between the lens and the cat: drop the camera below it instead of looking through it
+      const ex = -fx0 * wantDist * cp, ez = -fz0 * wantDist * cp, el = ex * ex + ez * ez; let blocked = false;
+      for (let j = 0; j < n && !blocked; j += 2) { const dx = _pc[j] - tx, dz = _pc[j + 1] - tz, u = (dx * ex + dz * ez) / el; if (u < 0.15 || u > 1.1) continue; const qx = dx - ex * u, qz = dz - ez * u; if (qx * qx + qz * qz < 12) blocked = true; }
+      if (blocked) maxD = Math.min(maxD, Math.max(4.4, (6.6 - 1.3 - (cam.by || 0)) / sp));
+    }
+  }
   if (VP.LifeGfx && VP.LifeGfx.camClip && !G.car) maxD = VP.LifeGfx.camClip(W, tx, tz, cam.yaw, pitch, wantDist, maxD); // HOOK city-life
   cam.dist += (Math.min(wantDist, maxD) - cam.dist) * Math.min(1, dt * (maxD < cam.dist ? 12 : 3));
   const k = cam.init ? Math.min(1, dt * 9) : 1; cam.init = true;
